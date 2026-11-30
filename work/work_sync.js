@@ -250,26 +250,41 @@ window.touchUpdatedAt = function (item) {
     return item;
 };
 
+// 서버(R2)에 아직 안 올라간, 기기 안에만 있는 사진(data: 주소).
+// 예전엔 "data:image/"만 골라서, 파일 형식을 모르는 사진(data:application/octet-stream…)은
+// 영영 업로드되지 않고 카드 안에 통째로 실려 서버 데이터를 무겁게 만들었다.
 window.isInlineImageSrc = function (src) {
-    return typeof src === "string" && src.startsWith("data:image/");
+    return typeof src === "string" && /^data:/i.test(src);
 };
 
-window.dataUrlToBlob = function (dataUrl) {
-    const parts = String(dataUrl || "").split(",");
-    const header = parts[0] || "";
-    const base64 = parts[1] || "";
-    const match = header.match(/^data:(image\/[^;]+);base64$/i);
-    if (!match || !base64) throw new Error("지원하지 않는 이미지 데이터입니다.");
-    const mimeType = match[1];
-    const binary = atob(base64);
-    const bytes = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+const IMAGE_MIME_BY_EXT = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", gif: "image/gif", heic: "image/heic", heif: "image/heif", bmp: "image/bmp" };
+window.dataUrlToBlob = function (dataUrl, originalName = "") {
+    const text = String(dataUrl || "");
+    const comma = text.indexOf(",");
+    const header = comma >= 0 ? text.slice(0, comma) : "";
+    const body = comma >= 0 ? text.slice(comma + 1) : "";
+    const match = header.match(/^data:([^;,]*)((?:;[^;,]*)*)$/i);
+    if (!match || !body) throw new Error("지원하지 않는 이미지 데이터입니다.");
+    let mimeType = String(match[1] || "").toLowerCase();
+    if (!mimeType.startsWith("image/")) {
+        // 형식을 모르는 사진: 파일 이름 확장자로 추정하고, 그래도 모르면 jpeg로 올린다(서버는 image/*만 받음)
+        const ext = String(originalName || "").toLowerCase().match(/\.([a-z0-9]+)$/)?.[1] || "";
+        mimeType = IMAGE_MIME_BY_EXT[ext] || "image/jpeg";
+    }
+    let bytes;
+    if (/;base64/i.test(match[2] || "")) {
+        const binary = atob(body.replace(/\s+/g, ""));
+        bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    } else {
+        bytes = new TextEncoder().encode(decodeURIComponent(body));
+    }
     return new Blob([bytes], { type: mimeType });
 };
 
 window.uploadToStorage = async function (src, originalName = "") {
     if (!window.isInlineImageSrc(src)) return src;
-    const blob = window.dataUrlToBlob(src);
+    const blob = window.dataUrlToBlob(src, originalName);
     const response = await window.fetchWithTimeout(
         `${WORK_API_BASE}/api/upload`,
         {
@@ -409,6 +424,45 @@ window.migrateAllImagesToR2 = async function () {
     }
     if (uploadedCount > 0) window.saveAllLocalOnly();
     return uploadedCount;
+};
+
+// 수동 동기화용: 이 기기에만 있는 사진을 전부 올리고, 사진이 바뀐 카드는 서버로 보내도록 표시한다.
+// 사진 하나가 실패해도 나머지는 계속 올린다(실패한 사진은 기기에 그대로 남고 다음에 다시 시도).
+window.uploadAllPendingPhotos = async function () {
+    const uploadedBySource = new Map();
+    let uploaded = 0;
+    const failures = [];
+    for (const collection of ["logs", "trash"]) {
+        for (const item of window[collection] || []) {
+            if (!item || !Array.isArray(item.imgs) || !item.imgs.some(img => img && window.isInlineImageSrc(img.src))) continue;
+            let changed = 0;
+            for (const image of item.imgs) {
+                if (!image || !window.isInlineImageSrc(image.src)) continue;
+                try {
+                    changed += await window.migrateImagesInItem({ imgs: [image] }, uploadedBySource);
+                } catch (e) {
+                    failures.push({ id: item.id, error: e.message || String(e) });
+                }
+            }
+            if (changed > 0) {
+                item.updatedAt = new Date().toISOString();
+                window.markDirty(collection, item.id, "upsert");
+                uploaded += changed;
+            }
+        }
+    }
+    if (uploaded > 0) {
+        try { window.saveAllLocalOnly(); } catch (e) { console.warn("로컬 저장 실패:", e); }
+    }
+    return { uploaded, failures };
+};
+
+window.countPendingPhotos = function () {
+    let n = 0;
+    for (const collection of ["logs", "trash"]) {
+        (window[collection] || []).forEach(item => (item?.imgs || []).forEach(img => { if (img && window.isInlineImageSrc(img.src)) n++; }));
+    }
+    return n;
 };
 
 // ─── v2: master payload = groups 배열 통합 ───
@@ -618,9 +672,35 @@ window.loadFromServer = async function () {
     return text ? JSON.parse(text) : {};
 };
 
+// 아직 서버로 못 보낸 카드(id)들. 받아온 서버 값이 이 카드들을 덮어쓰지 않게 보호할 때 쓴다.
+window.getPendingCardIds = function () {
+    const dirty = window.getDirtyMap();
+    const ids = new Set();
+    for (const collection of ["logs", "trash"]) Object.keys(dirty[collection] || {}).forEach(id => ids.add(String(id)));
+    return ids;
+};
+// 설정·선택태그상자·전체 저장 표시가 남아 있으면 서버 값을 받아오지 않는다(받으면 그 변경이 덮여서 사라짐)
+window.hasPendingNonCardChanges = function () {
+    const dirty = window.getDirtyMap();
+    return Object.keys(dirty).some(key => key !== "logs" && key !== "trash" && Object.keys(dirty[key] || {}).length > 0);
+};
+// 서버 전체 데이터에 이 기기의 보내지 못한 카드를 덮어 얹는다(보낼 때까지 이 기기 값 유지)
+window.overlayPendingCards = function (data, pendingIds) {
+    if (!pendingIds || pendingIds.size === 0) return data;
+    const result = { ...data };
+    for (const collection of ["logs", "trash"]) {
+        const kept = (data[collection] || []).filter(item => !item || !pendingIds.has(String(item.id)));
+        (window[collection] || []).forEach(item => { if (item && pendingIds.has(String(item.id))) kept.push(item); });
+        result[collection] = kept;
+    }
+    return result;
+};
+
 window.pullRemoteChanges = async function (reason = "auto", force = false) {
     if (window.syncInProgress || window.isApplyingServerData) return false;
-    if (window.hasDirtyChanges()) return false;
+    // 카드 변경만 남아 있으면(예: 사진 업로드가 계속 실패) 받아오기는 계속한다 — 예전엔 보낼 게
+    // 하나라도 남아 있으면 다른 기기 변경을 전혀 못 받아서 "동기화가 멈춘" 상태가 됐다.
+    if (window.hasPendingNonCardChanges()) return false;
 
     const now = Date.now();
     if (!force && now - window.lastRemoteCheckAt < WORK_SYNC_PULL_COOLDOWN) return false;
@@ -642,10 +722,17 @@ window.pullRemoteChanges = async function (reason = "auto", force = false) {
         if (!result.changed) return false;
         // 응답을 기다리는 사이 이 기기(다른 탭 포함)가 저장했으면 이 응답은 이미 낡은 것 —
         // 그대로 덮으면 방금 저장한 카드가 사라질 수 있으니 버리고 다음 확인 때 다시 받는다.
-        if (window.hasDirtyChanges() || window.getPushSeq() !== pushSeqBefore || window.getSyncStamp() !== decodeURIComponent(since)) return false;
+        if (window.syncInProgress || window.hasPendingNonCardChanges() || window.getPushSeq() !== pushSeqBefore || window.getSyncStamp() !== decodeURIComponent(since)) return false;
 
-        if (result.full) window.applyServerData(result.data);
-        else window.applyRemoteOperations(result.operations, result.master);
+        // 보내지 못한 카드는 서버 값으로 덮지 않는다(응답을 기다리는 사이 새로 고친 카드 포함)
+        const pendingIds = window.getPendingCardIds();
+        if (result.full) {
+            if (!result.data || !Array.isArray(result.data.logs)) return false;
+            window.applyServerData(window.overlayPendingCards(result.data, pendingIds));
+        } else {
+            const operations = (result.operations || []).filter(op => op && !pendingIds.has(String(op.id ?? op.item?.id)));
+            window.applyRemoteOperations(operations, result.master);
+        }
 
         window.setSyncStamp(result.savedAt);
         console.log("서버 변경사항 자동 반영 완료", reason, result.savedAt);
@@ -764,17 +851,23 @@ window.clearSentDirty = function (sent) {
 };
 
 // 같은 기기의 여러 탭이 동시에 서버로 보내지 않도록 브라우저 잠금을 쓴다.
-// 잠금 대기 시간이 지나면 변경 표시를 유지하고 다음 동기화에서 다시 시도한다.
+// 잠금을 쥔 탭이 백그라운드에서 멈춰 버리면(휴대폰에서 앱/탭 전환 시 흔함) 잠금이 영영 안 풀린다.
+// 예전엔 그때 계속 "실패"로 처리해서 이 탭은 영원히 저장도, 받아오기도 못했다 → 잠시 기다린 뒤
+// 잠금 없이 진행한다. 카드는 id 단위로 서버에 합쳐지고 보낸 표시만 지우므로 겹쳐 보내도 안전하다.
+const WORK_SYNC_LOCK_WAIT = 8000;
 function withSyncLock(task) {
     if (!(navigator.locks && navigator.locks.request && typeof AbortController === "function")) return task();
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 45000);
+    const timer = setTimeout(() => controller.abort(), WORK_SYNC_LOCK_WAIT);
     return navigator.locks.request("wm-sync-push", { signal: controller.signal }, (lock) => {
         clearTimeout(timer);
         return task();
     }).catch((e) => {
         clearTimeout(timer);
-        if (e && e.name === "AbortError") throw new Error("다른 탭의 동기화가 끝나기를 기다리는 중입니다. 잠시 후 다시 시도합니다.");
+        if (e && e.name === "AbortError" && controller.signal.aborted) {
+            console.warn("다른 탭이 동기화 잠금을 놓지 않아 잠금 없이 진행합니다");
+            return task();
+        }
         throw e;
     });
 }
@@ -984,8 +1077,9 @@ window.startSync = async function () {
         // 불러오는 사이 다른 탭이 저장을 마쳤다면(시각이 바뀜) 이 응답은 그 저장보다 오래된 것이라
         // 덮어쓰지 않고, 바뀐 부분만 다시 받아온다.
         const staleResponse = window.getSyncStamp() !== stampBeforeLoad || window.getPushSeq() !== pushSeqBeforeLoad;
-        if (serverData && !window.hasDirtyChanges() && !staleResponse) {
-            window.applyServerData(serverData);
+        // 보내지 못한 카드만 남아 있으면(예: 오프라인에서 저장) 그 카드는 이 기기 값을 유지한 채 나머지를 서버 값으로 맞춘다
+        if (serverData && !window.hasPendingNonCardChanges() && !staleResponse) {
+            window.applyServerData(window.overlayPendingCards(serverData, window.getPendingCardIds()));
             window.setSyncStamp(serverStamp);
             console.log("초기 서버 데이터 불러오기 완료", serverStamp);
         } else if (staleResponse) {
@@ -1004,33 +1098,133 @@ window.startSync = async function () {
     }
 };
 
+// 지금 진행 중인 자동 동기화가 끝날 때까지 기다린다(수동 동기화가 그 사이에 끼어 "완료"라고 거짓 표시하지 않게)
+async function waitForSyncIdle(maxMs = 90000) {
+    const started = Date.now();
+    while (window.syncInProgress && Date.now() - started < maxMs) {
+        await new Promise(resolve => setTimeout(resolve, 150));
+    }
+    return !window.syncInProgress;
+}
+
+// 서버 데이터와 이 기기 카드를 비교해, 서버에 없거나 서버보다 새로운 카드를 보낼 목록에 넣는다.
+// (변경 표시가 어떤 이유로든 사라져 서버로 안 간 카드를 수동 동기화 때 되살린다)
+// - 같은 묶음(작업일지/휴지통)에서 이 기기 쪽 수정 시각이 더 늦으면 보냄
+// - 서버 어디에도 없는 카드는 보냄. 단, 서버에서 반대쪽 묶음에 있으면(다른 기기에서 삭제·복원) 서버 쪽을 따름
+window.markUnsentCardsAgainst = function (serverData) {
+    if (!serverData) return 0;
+    let marked = 0;
+    const byId = {};
+    for (const collection of ["logs", "trash"]) {
+        byId[collection] = new Map();
+        (serverData[collection] || []).forEach(item => { if (item && item.id !== undefined) byId[collection].set(String(item.id), item); });
+    }
+    const dirty = window.getDirtyMap();
+    for (const collection of ["logs", "trash"]) {
+        const other = collection === "logs" ? "trash" : "logs";
+        for (const item of window[collection] || []) {
+            if (!item || item.id === undefined) continue;
+            const id = String(item.id);
+            if (dirty[collection]?.[id]) continue;
+            const server = byId[collection].get(id);
+            let send = false;
+            if (server) send = String(item.updatedAt || "") > String(server.updatedAt || "");
+            else send = !byId[other].has(id);
+            if (send) { window.markDirty(collection, id, "upsert"); marked++; }
+        }
+    }
+    return marked;
+};
+
+// 수동 동기화(오늘 버튼 길게 누르기 / 월 이름 길게 누르기)
+// 1) 이 기기에만 있는 사진 전부 업로드 → 2) 서버와 비교해 안 올라간 카드 표시 → 3) 서버로 보내기
+// → 4) 서버 전체 데이터를 다시 받아 이 기기를 서버와 똑같이 맞춤. 결과(사진·카드 수, 실패 이유)를 알려준다.
+window.manualSyncRunning = false;
 window.forceSync = async function (options = {}) {
     const silent = !!options.silent;
-    const notify = message => {
+    const notify = (message, ms = 2600) => {
         const speech = document.querySelector('#fabToday .robot-speech');
         if (speech) {
             speech.textContent = message;
             speech.classList.add('is-visible');
-            setTimeout(() => speech.classList.remove('is-visible'), 2200);
+            setTimeout(() => speech.classList.remove('is-visible'), ms);
         }
         window.showWorkNavigationToast?.(message);
     };
+    const report = (message, isError = false) => {
+        if (silent) notify(message, isError ? 5000 : 3200);
+        else alert(message);
+    };
+    if (window.manualSyncRunning) { if (silent) notify('동기화 진행 중...'); return; }
+    window.manualSyncRunning = true;
+    const summary = { photos: 0, photoFailures: [], resent: 0, sent: 0, logs: 0 };
     try {
         if (silent) notify('동기화 중...');
         else if (window.showLoading) window.showLoading("서버 동기화 중...");
-        if (window.hasDirtyChanges()) {
-            await window.syncNow(true);
-            if (silent) notify('저장 완료!');
-            else alert("변경사항을 서버에 저장했습니다.");
-        } else {
-            const changed = await window.pullRemoteChanges("force", true);
-            const message = changed ? "서버 변경사항 반영 완료!" : "이미 최신 상태예요";
-            if (silent) notify(message); else alert(message);
+        clearTimeout(window.syncTimer);
+        clearTimeout(window.syncRetryTimer);
+        if (!(await waitForSyncIdle())) throw new Error("이전 동기화가 끝나지 않습니다. 잠시 후 다시 시도하세요.");
+        if (window.mergeOtherTabsLocal()) window.refreshCurrentUI();
+
+        // 1) 사진
+        if (window.showLoading && !silent) window.showLoading("사진 업로드 중...");
+        const photoResult = await window.uploadAllPendingPhotos();
+        summary.photos = photoResult.uploaded;
+        summary.photoFailures = photoResult.failures;
+
+        // 2) 서버와 비교
+        if (window.showLoading && !silent) window.showLoading("서버와 비교 중...");
+        const before = await window.loadFromServer();
+        const serverBefore = window.getServerData(before);
+        if (serverBefore) {
+            // 이번 실행에서 서버를 확인했으니, 서버보다 오래된 설정/전체 저장 표시는 정리한다(오래된 기기 덮어쓰기 방지)
+            if (!window.wmServerStampChecked) window.dropStaleMasterDirty(window.getServerStamp(before));
+            window.wmServerStampChecked = true;
+            summary.resent = window.markUnsentCardsAgainst(serverBefore);
         }
+
+        // 3) 보내기
+        const pendingBefore = window.getPendingCardIds().size;
+        if (window.hasDirtyChanges()) {
+            if (window.showLoading && !silent) window.showLoading("서버로 보내는 중...");
+            await waitForSyncIdle();
+            await window.syncNow(true);
+            await waitForSyncIdle();
+            if (window.hasDirtyChanges()) {
+                // 보내는 중 새로 저장된 것이 있으면 한 번 더
+                await window.syncNow(true);
+                await waitForSyncIdle();
+            }
+            if (window.hasDirtyChanges()) throw new Error("일부 변경을 서버로 보내지 못했습니다. 인터넷 연결을 확인하고 다시 시도하세요.");
+        }
+        summary.sent = pendingBefore;
+
+        // 4) 서버 전체 받아서 맞추기
+        if (window.showLoading && !silent) window.showLoading("서버 데이터 받는 중...");
+        const after = await window.loadFromServer();
+        const serverAfter = window.getServerData(after);
+        if (serverAfter && !window.hasDirtyChanges()) {
+            window.applyServerData(serverAfter);
+            window.setSyncStamp(window.getServerStamp(after));
+        }
+        summary.logs = (window.logs || []).length;
+
+        const parts = [];
+        if (summary.photos) parts.push(`사진 ${summary.photos}장 업로드`);
+        if (summary.sent) parts.push(`카드 ${summary.sent}개 보냄`);
+        parts.push(`서버와 맞춤(카드 ${summary.logs}개)`);
+        let message = `동기화 완료: ${parts.join(' · ')}`;
+        if (summary.photoFailures.length) {
+            message += `\n사진 ${summary.photoFailures.length}장은 업로드 실패(기기에 보관 중, 다음 동기화 때 다시 시도): ${summary.photoFailures[0].error}`;
+        }
+        report(message, summary.photoFailures.length > 0);
     } catch (e) {
-        if (silent) notify('동기화 실패'); else alert("서버 동기화 실패: " + e.message);
+        console.warn("수동 동기화 실패:", e);
+        report("동기화 실패: " + (e && e.message ? e.message : e), true);
     } finally {
+        window.manualSyncRunning = false;
         if (!silent && window.hideLoading) window.hideLoading();
+        if (window.hasDirtyChanges()) window.scheduleSync();
     }
 };
 
@@ -1073,18 +1267,18 @@ window.installAutomaticPull = function () {
         // 다시 보일 때: 잠들어 있던 동안 다른 탭이 저장한 것부터 합치고, 서버 변경도 확인
         if (window.mergeOtherTabsLocal()) window.refreshCurrentUI();
         if (window.hasDirtyChanges()) window.scheduleSync();
-        else window.pullRemoteChanges("visible", true);
+        window.pullRemoteChanges("visible", true);
     });
 
     window.addEventListener("online", () => {
         if (window.hasDirtyChanges()) window.scheduleSync();
-        else window.pullRemoteChanges("online", true);
+        window.pullRemoteChanges("online", true);
     });
 
     window.autoPullSyncTimer = setInterval(() => {
         if (document.hidden) return;
         if (window.hasDirtyChanges()) window.scheduleSync();
-        else window.pullRemoteChanges("visible-interval", false);
+        window.pullRemoteChanges("visible-interval", false);
     }, WORK_VISIBLE_PULL_INTERVAL);
 };
 
