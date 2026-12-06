@@ -79,6 +79,42 @@
         return entries.filter(e => e.name || e.address || e.tli || e.taskNo);
     };
 
+    // ─── 상품 번호 표시: 530068007941(인) 530068007942(전) 530068007943(티) 530068007944(티) ───
+    // - 인=인터넷, 전=전화, 티=TV. 같은 표시가 두 번이면(티 두 개) 그 상품이 2개라는 뜻이다.
+    // - 같은 번호가 여러 줄에 되풀이돼도 한 번만 센다(번호+종류 기준).
+    // - 타스크 번호로는 인터넷(인) 가입번호 12자리만 쓴다.
+    // - 표시가 번호 앞에 와도(“(인) 5300…”) 알아본다.
+    const CODE_KIND = { '인': '인', '인터넷': '인', '티': '티', '티비': '티', 'tv': '티', '전': '전', '전화': '전' };
+    const CODE_RE_AFTER = /(\d{6,})\s*[（(]\s*(인터넷|인|티비|tv|티|전화|전)\s*[)）]/gi;
+    const CODE_RE_BEFORE = /[（(]\s*(인터넷|인|티비|tv|티|전화|전)\s*[)）]\s*(\d{6,})/gi;
+    window.extractLineCodes = textOrLines => {
+        const text = Array.isArray(textOrLines) ? textOrLines.join('\n') : String(textOrLines || '');
+        const seen = new Set();
+        const counts = { '인': 0, '티': 0, '전': 0 };
+        let internetNo = '';
+        const add = (num, rawKind) => {
+            const kind = CODE_KIND[String(rawKind).toLowerCase()];
+            if (!kind) return;
+            const key = `${num}|${kind}`;
+            if (seen.has(key)) return;
+            seen.add(key);
+            counts[kind]++;
+            if (kind === '인' && !internetNo && /^\d{12}$/.test(num)) internetNo = num;
+        };
+        // 줄마다 형식을 정한다: 표시가 번호보다 먼저 나오면 "(인) 5300…" 형식, 아니면 "5300…(인)" 형식.
+        // (한 형식으로만 읽어야 "5300…(전) 5300…(인)"의 (전)이 다음 번호 것으로 두 번 세지지 않는다)
+        const MARK = /[（(]\s*(?:인터넷|인|티비|tv|티|전화|전)\s*[)）]/i;
+        text.split('\n').forEach(line => {
+            const markAt = line.search(MARK);
+            if (markAt < 0) return;
+            const numAt = line.search(/\d{6,}/);
+            const before = numAt < 0 || markAt < numAt;
+            if (before) for (const m of line.matchAll(CODE_RE_BEFORE)) add(m[2], m[1]);
+            else for (const m of line.matchAll(CODE_RE_AFTER)) add(m[1], m[2]);
+        });
+        return { counts, internetNo, found: seen.size > 0 };
+    };
+
     window.classifyWorkImport = e => {
         const values = Array.isArray(e.classification) ? e.classification : [];
         const text = values.join(' ').replace(/\s+/g, '');
@@ -111,17 +147,13 @@
         }
         const equipment = {};
         if (enabled('equipments') && category !== 'AS') {
-            const counts = { '인': 0, '티': 0, '전': 0, 'CCTV': 0 };
             const lines = e.rawLines || [];
+            // 인·전·티: 번호마다 하나씩 센다 — 한 줄에 (티)(티)처럼 두 번 나오면 티 2개
+            const counts = { ...window.extractLineCodes(lines).counts, 'CCTV': 0 };
             for (let i = 0; i < lines.length; i++) {
                 const line = lines[i];
-                const found = new Set();
-                for (const m of line.matchAll(/\d{6,}\s*[（(]\s*(인|티비|티|전화|전)\s*[)）]/gi)) {
-                    found.add(m[1] === '티비' ? '티' : m[1] === '전화' ? '전' : m[1]);
-                }
-                if (/^(?:상품명|서비스명|타스크(?:명|구분))\s*[:：].*cctv/i.test(line)) found.add('CCTV');
-                if (/^(?:상품명|서비스명|타스크(?:명|구분))\s*[:：]?\s*$/.test(line) && /cctv/i.test(lines[i + 1] || '')) found.add('CCTV');
-                found.forEach(name => counts[name]++);
+                if (/^(?:상품명|서비스명|타스크(?:명|구분))\s*[:：].*cctv/i.test(line)) counts.CCTV++;
+                else if (/^(?:상품명|서비스명|타스크(?:명|구분))\s*[:：]?\s*$/.test(line) && /cctv/i.test(lines[i + 1] || '')) counts.CCTV++;
             }
             const tags = groups.find(g => g?.id === 'equipments')?.tags || [];
             for (const tag of tags) {
@@ -131,6 +163,13 @@
             }
         }
         return { selections, equipment, category };
+    };
+
+    // 타스크 번호: (인) 표시가 붙은 인터넷 가입번호 12자리가 있으면 그것, 없으면 가입번호/타스크 번호 칸의 12자리
+    window.importTaskNoOf = e => {
+        const internetNo = window.extractLineCodes(e.rawLines || []).internetNo;
+        if (internetNo) return internetNo;
+        return (e.taskNo || '').match(/\d{12}/)?.[0] || (e.taskNo || '').replace(/\s+/g, '');
     };
 
     // ─── 작업일지로 바꾸기 ───
@@ -148,7 +187,7 @@
         return {
             id, y, m, d, cat: 'work',
             workTime: time || '',
-            taskNo: ((e.taskNo || '').match(/\d{12}/)?.[0] || (e.taskNo || '').replace(/\s+/g, '')),
+            taskNo: window.importTaskNoOf(e),
             customerName: e.name,
             address: e.address,
             taskType: (auto.selections.taskTypes || []).join(', '),
@@ -176,7 +215,7 @@
         return (window.logs || []).find(l => {
             if (!l || l.cat !== 'work' || l.y !== y || l.m !== m || l.d !== d) return false;
             const text = norm(`${l.content || ''} ${l.note || ''}`);
-            const taskNo = (e.taskNo || '').match(/\d{12}/)?.[0] || norm(e.taskNo);
+            const taskNo = norm(window.importTaskNoOf(e));
             if (taskNo && norm(l.taskNo) === taskNo) return true;
             if (e.tli && text.includes(norm(e.tli))) return true;
             return !!e.name && !!e.address && norm(l.customerName) === norm(e.name) && norm(l.address) === norm(e.address);
@@ -258,7 +297,7 @@
             const dup = date ? findDuplicate(e, date.y, date.m, date.d) : null;
             const lines = [
                 e.address ? `<span class="ti-addr">${esc(e.address)}</span>` : '',
-                [e.tli ? `<span class="ti-tli">${esc(e.tli)}</span>` : '', e.taskNo ? `타스크 ${esc(e.taskNo)}` : ''].filter(Boolean).join(' · '),
+                [e.tli ? `<span class="ti-tli">${esc(e.tli)}</span>` : '', window.importTaskNoOf(e) ? `타스크 ${esc(window.importTaskNoOf(e))}` : ''].filter(Boolean).join(' · '),
                 e.extra.length ? `<span class="ti-extra">+ ${esc(e.extra.join(' / '))}</span>` : ''
             ].filter(Boolean).map(t => `<div>${t}</div>`).join('');
             return `<label class="ti-item${dup ? ' is-dup' : ''}"><input type="checkbox" data-idx="${i}" ${dup && skipDup ? '' : 'checked'}>
@@ -310,7 +349,7 @@
         for (const entry of picks) {
             const matches = (window.logs || []).filter(l => {
                 if (!l || l.cat !== 'work' || l.y !== date.y || l.m !== date.m || l.d !== date.d) return false;
-                const incomingTask = (entry.taskNo || '').match(/\d{12}/)?.[0] || norm(entry.taskNo);
+                const incomingTask = norm(window.importTaskNoOf(entry));
                 const sameTask = incomingTask && norm(l.taskNo) === incomingTask;
                 const sameTli = entry.tli && norm(`${l.content || ''} ${l.note || ''}`).includes(norm(entry.tli));
                 const samePerson = entry.name && entry.address && norm(l.customerName) === norm(entry.name) && norm(l.address) === norm(entry.address);
@@ -387,4 +426,75 @@
             }
         }, 500);
     }
+
+// ─── 작업일지 입력칸 붙여넣기 자동 반영 ───
+    // (인)(전)(티) 번호 줄이나 받은 작업 글(이름:/주소:/가입번호:/TLI 번호:)을 작업일지 칸에 붙여넣으면
+    // 글자를 그대로 넣는 대신: 타스크 번호 = 인터넷(인) 12자리, 사용 장비 = 인·전·티 개수(티 두 개면 2),
+    // 비어 있는 고객명·주소 채우기, TLI는 작업내용 맨 앞에. AS 건은 장비를 건드리지 않는다.
+    // 반영할 것이 없으면 false를 돌려주고 평소처럼 붙여넣는다.
+    window.applySmartWorkPaste = text => {
+        const modal = document.getElementById('workModal');
+        if (!modal || modal.style.display !== 'flex' || window.isWorkLayoutMode) return false;
+        const codes = window.extractLineCodes(text);
+        const entry = window.parseWorkImportText(text)[0] || null;
+        const structured = !!entry && !!(entry.tli || entry.taskNo || (entry.name && entry.address));
+        if (!codes.found && !structured) return false;
+
+        const $ = id => document.getElementById(id);
+        const done = [];
+        window.pushWorkUndo?.();
+        const taskNo = codes.internetNo || (entry ? window.importTaskNoOf(entry) : '');
+        const taskEl = $('taskNo');
+        if (taskNo && taskEl && !taskEl.disabled) {
+            taskEl.value = taskNo;
+            window.formatTaskNoInput?.(taskEl);
+            done.push('타스크 ' + taskNo);
+        }
+        if (entry) {
+            const fill = (id, value, label) => {
+                const el = $(id);
+                if (value && el && !el.disabled && !el.value.trim()) { el.value = value; done.push(label); }
+            };
+            fill('customerName', entry.name, '고객명');
+            fill('workAddress', entry.address, '주소');
+            const tli = (entry.tli || '').replace(/\s+/g, '');
+            const contentEl = $('workContent');
+            if (tli && contentEl && !contentEl.disabled && !contentEl.value.replace(/\s+/g, '').includes(tli)) {
+                contentEl.value = [tli, contentEl.value].filter(Boolean).join('\n');
+                done.push('TLI');
+            }
+        }
+        const isAS = entry ? window.classifyWorkImport(entry) === 'AS' : false;
+        if (codes.found && !isAS) {
+            const tags = (window.getGroupById?.('equipments')?.tags || window.equipments || []).map(t => String(t?.name || '')).filter(Boolean);
+            const next = { ...(window.activeEquips || {}) };
+            const parts = [];
+            for (const kind of ['인', '전', '티']) {
+                const n = codes.counts[kind];
+                const name = tags.find(t => t === kind);
+                if (!n || !name) continue;
+                next[name] = n;
+                parts.push(kind + n);
+            }
+            if (parts.length) {
+                window.activeEquips = next;
+                window.renderEquips?.();
+                window.applyTagCompactMode?.();
+                done.push(parts.join(' '));
+            }
+        }
+        if (!done.length) return false;
+        ['taskNo', 'customerName', 'workAddress', 'workContent'].forEach(id => $(id)?.dispatchEvent(new Event('input', { bubbles: true })));
+        navigator.vibrate?.(15);
+        toast('붙여넣기 반영: ' + done.join(' · '));
+        return true;
+    };
+
+    // 길게 눌러 나오는 일반 '붙여넣기'(브라우저 기본)도 같은 규칙으로
+    document.addEventListener('paste', e => {
+        const el = e.target;
+        if (!el || !el.closest?.('#workModal') || !/^(INPUT|TEXTAREA)$/.test(el.tagName)) return;
+        const text = e.clipboardData?.getData('text') || '';
+        if (text && window.applySmartWorkPaste(text)) e.preventDefault();
+    }, true);
 })();

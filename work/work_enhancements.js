@@ -2646,7 +2646,7 @@
                 <div class="card-free-setting-group card-free-auto-group"><b>자동 설정</b><button type="button" class="w95-btn" data-free-action="auto-color">선택 색상 자동</button><button type="button" class="w95-btn" data-free-action="auto-all">전체 자동 설정</button></div>
                 <div class="card-free-popup-actions"><button type="button" class="w95-btn" data-free-action="reset-style">꾸미기 초기화</button><button type="button" class="w95-btn" data-free-action="close-settings">닫기</button></div>
             </div>
-            <div class="card-free-tray"><button type="button" class="w95-btn card-free-store-button" data-free-action="hide">보관</button><div class="card-free-tray-items"></div><button type="button" class="w95-btn card-layout-reset">초기화</button></div>
+            <div class="card-free-tray"><button type="button" class="w95-btn card-free-store-button" data-free-action="hide">보관</button><div class="card-free-tray-items"></div><button type="button" class="w95-btn card-layout-readable" title="고객명·주소·작업내용을 크게 위에서부터 놓는 글자 위주 배치">읽기 쉽게</button><button type="button" class="w95-btn card-layout-reset">초기화</button></div>
         </div>`;
         document.body.appendChild(overlay);
         const canvas = overlay.querySelector('.card-free-canvas');
@@ -2694,6 +2694,43 @@
                 });
             });
             settings.__meta = { ...(settings.__meta || {}), styleVersion:6, autoTemplate:'balanced' };
+        };
+        // 읽기 쉬운 배치: 글자를 보고 일하는 기본 배치 — 고객명·주소·작업내용을 크게, 위에서 아래로 한 줄씩.
+        // [x, y, 가로칸, 세로칸, 꾸미기] (12칸 격자)
+        const READABLE_LAYOUT = {
+            'object:number':   [1, 1, 1, 1, { emphasis:true, color:'#b91c1c', alignH:'center' }],
+            'object:time':     [2, 1, 2, 1, { fontSize:'large', emphasis:true, color:'#1d4ed8' }],
+            'object:status':   [4, 1, 2, 1, { emphasis:true, color:'#065f46' }],
+            'object:alerts':   [6, 1, 2, 1, { emphasis:true, color:'#b91c1c' }],
+            'object:taskNo':   [8, 1, 4, 1, { emphasis:true, color:'#3730a3', alignH:'right' }],
+            'object:delete':   [12, 1, 1, 1, null],
+            'object:customer': [1, 2, 6, 1, { fontSize:'xlarge', emphasis:true, color:'#0f172a' }],
+            'object:taskType': [7, 2, 6, 1, { fontSize:'large', emphasis:true, color:'#6d28d9' }],
+            'object:address':  [1, 3, 12, 1, { fontSize:'large', color:'#1e293b' }],
+            'object:content':  [1, 4, 12, 2, { fontSize:'xlarge', color:'#111827' }],
+            'object:note':     [1, 6, 12, 1, { fontSize:'large', emphasis:true, color:'#9a3412' }],
+            'object:equipment':[1, 7, 6, 1, { fontSize:'large', color:'#0369a1' }],
+            'object:manager':  [7, 7, 6, 1, { fontSize:'large', color:'#047857' }],
+            'object:duration': [1, 8, 6, 1, { color:'#7c3aed' }],
+            'object:date':     [7, 8, 3, 1, { color:'#334155' }],
+            'object:modified': [10, 8, 3, 1, { fontSize:'small', color:'#64748b' }],
+            'object:images':   [1, 9, 12, 2, null]
+        };
+        const applyReadableTemplate = () => {
+            const keys = new Set([...sections.map(s => s.dataset.cardSectionKey).filter(Boolean), ...Object.keys(settings).filter(k => k.startsWith('object:') || k.startsWith('custom:'))]);
+            let nextY = 11, nextX = 1;
+            keys.forEach(key => {
+                const plan = READABLE_LAYOUT[key];
+                let x, y, w, h, deco;
+                if (plan) [x, y, w, h, deco] = plan;
+                else { // 선택태그상자(custom:) 등은 아래쪽에 두 개씩
+                    w = 6; h = 1; x = nextX; y = nextY; deco = { fontSize:'large', color:'#1f2937' };
+                    if (nextX === 1) nextX = 7; else { nextX = 1; nextY++; }
+                }
+                const base = key === 'object:delete' ? { ...(settings[key] || {}) } : resetDecoration(settings[key]);
+                settings[key] = { ...base, ...(deco ? { alignH:'left', alignV:'middle', ...deco } : {}), grid:12, x, y, w, h, hidden:false };
+            });
+            settings.__meta = { ...(settings.__meta || {}), styleVersion:6, autoTemplate:'readable' };
         };
 
         const legacySize = (setting, section) => {
@@ -3017,6 +3054,14 @@
                     overlay.querySelectorAll('.card-free-preset').forEach(button => button.classList.toggle('is-active', button === presetButton));
                     queueUiSettingsSync();
                 }
+                return;
+            }
+            if (event.target.closest('.card-layout-readable')) {
+                if (!confirm('읽기 쉬운 배치로 바꿀까요?\n고객명·주소·작업내용을 큰 글씨로 위에서부터 놓습니다.\n(지금 배치를 남기려면 먼저 1~3 프리셋에 저장하세요)')) return;
+                applyReadableTemplate();
+                commitWidgetSettings(settings, false); // 저장해 둔 프리셋 1~3은 덮어쓰지 않는다
+                closeEditor(); window.updateUI?.();
+                window.showWorkNavigationToast?.('읽기 쉬운 배치로 바꿨습니다');
                 return;
             }
             if (event.target.closest('.card-layout-reset')) {

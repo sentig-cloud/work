@@ -7,7 +7,7 @@
     <title>Work Master Local Pro</title>
 
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
-<link rel="stylesheet" href="work_style.css?v=20261206-2">
+<link rel="stylesheet" href="work_style.css?v=20261207-1">
 </head>
 <body>
 
@@ -352,8 +352,10 @@
             <div class="w95-titlebar"><span>상자 이름 변경</span><button type="button" class="w95-btn" onclick="window.closeBoxTitleEditor()">X</button></div>
             <div style="padding:10px; background:var(--w-gray);">
                 <input type="hidden" id="titleEditTargetId">
-                <input type="text" id="titleEditInput" class="m-input w95-in" style="width:100%; margin-bottom:8px;">
-                <div class="title-edit-actions">
+                <input type="text" id="titleEditInput" class="m-input w95-in" style="width:100%; margin-bottom:8px;" onkeydown="if(event.key==='Enter' && !event.isComposing){event.preventDefault(); window.saveBoxTitle();}">
+                <div class="title-edit-actions" style="grid-template-columns:1fr 1fr;">
+                    <button type="button" class="w95-btn" style="color:var(--w-blue);" onclick="window.saveBoxTitle()">저장</button>
+                    <button type="button" class="w95-btn" onclick="document.getElementById('titleEditModal').style.display='none'">취소</button>
                 </div>
             </div>
         </div>
@@ -496,17 +498,17 @@
 <script src="work_sync.js?v=20261130-1"></script>
 <script src="work_render.js?v=20261123-2"></script>
 <script src="work_ui.js?v=20260916-1"></script>
-<script src="work_modal.js?v=20261123-3"></script>
+<script src="work_modal.js?v=20261207-1"></script>
 <script src="work_logic.js?v=20261123-1"></script>
 <script src="work_timetable.js?v=20260918-1"></script>
-<script src="work_timetable_ui.js?v=20261206-1"></script>
+<script src="work_timetable_ui.js?v=20261207-1"></script>
 <script src="work_photo_insert.js?v=20261031-1"></script>
 <script src="https://dapi.kakao.com/v2/maps/sdk.js?appkey=95e50bf045aa4dda112398b1ca38d9c0&autoload=false"></script>
 <script src="work_georoute.js?v=20261101-1"></script>
-<script src="work_enhancements.js?v=20261206-1"></script>
-<script src="work_tag_compact.js?v=20261123-3"></script>
-<script src="work_card_tools.js?v=20261123-2"></script>
-<script src="work_text_import.js?v=20261123-2"></script>
+<script src="work_enhancements.js?v=20261207-1"></script>
+<script src="work_tag_compact.js?v=20261207-1"></script>
+<script src="work_card_tools.js?v=20261207-1"></script>
+<script src="work_text_import.js?v=20261207-1"></script>
 <script src="work_recovery.js?v=20261118-11"></script>
 <script src="work_backup.js?v=20261124-2"></script>
 <script src="work_keyboard.js?v=20261206-1"></script>

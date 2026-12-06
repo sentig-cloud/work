@@ -401,10 +401,13 @@
                         </div>
                         <div class="tt-settings-section">
                             <div class="tt-settings-label">글꼴</div>
-                            <div class="ws-seg">
-                                <label><input type="radio" name="ttFontFamily" id="ttOptFontClassic" value="classic"><span>윈도우95</span></label>
-                                <label><input type="radio" name="ttFontFamily" id="ttOptFontSystem" value="system"><span>읽기 쉬운 고딕</span></label>
-                            </div>
+                            <label class="tt-settings-check"><input type="radio" name="ttFontFamily" id="ttOptFontClassic" value="classic"> 윈도우95 <small>지금까지의 모양</small></label>
+                            <label class="tt-settings-check"><input type="radio" name="ttFontFamily" id="ttOptFontSystem" value="system"> 읽기 쉬운 고딕 <small>휴대폰 기본 글꼴</small></label>
+                            <label class="tt-settings-check"><input type="radio" name="ttFontFamily" value="pretendard"> <span class="wm-font-sample-pretendard">프리텐다드</span> <small class="wm-font-sample-pretendard">또렷하고 숫자 구분이 쉬움 · 0O 1l 530068007941</small></label>
+                            <label class="tt-settings-check"><input type="radio" name="ttFontFamily" value="noto"> <span class="wm-font-sample-noto">본고딕(Noto Sans)</span> <small class="wm-font-sample-noto">작은 글씨도 잘 읽힘 · 0O 1l 530068007941</small></label>
+                            <label class="tt-settings-check"><input type="radio" name="ttFontFamily" value="nanum"> <span class="wm-font-sample-nanum">나눔고딕</span> <small class="wm-font-sample-nanum">익숙한 한글 고딕 · 0O 1l 530068007941</small></label>
+                            <label class="tt-settings-check"><input type="radio" name="ttFontFamily" value="plex"> <span class="wm-font-sample-plex">IBM Plex 고딕</span> <small class="wm-font-sample-plex">글자 폭이 넓어 시인성 높음 · 0O 1l 530068007941</small></label>
+                            <div class="ws-desc">새 글꼴은 처음 고를 때 인터넷에서 한 번 받아옵니다.</div>
                         </div>
                         <div class="tt-settings-section">
                             <div class="tt-settings-label">알림 문구 위치 (토스트)</div>

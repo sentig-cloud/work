@@ -242,6 +242,46 @@
     // Esc/Enter에서 사용: 열린 말풍선을 닫았으면 true (revert=true면 취소)
     window.closeTagCompactPanel = (revert = false) => closeBubble(revert ? 'cancel' : 'confirm');
 
+    // ─── 태그상자(칩)·말풍선 제목 길게 누르기 → 상자 이름 변경 ───
+    // 짧게 누르면 지금처럼 말풍선 열기/닫기(제목은 집계 포함/제외), 0.6초 이상 누르면 이름 변경 창.
+    let chipPress = null; // { timer, x, y, fired }
+    let suppressChipClickUntil = 0;
+    const chipPressTarget = (target) => {
+        const chip = target.closest?.('.tag-chip-row .tag-chip');
+        if (chip) return chip.dataset.groupRef;
+        const head = target.closest?.('.tag-chip-bubble-head');
+        return head && open ? open.item.dataset.groupRef : null;
+    };
+    document.addEventListener('pointerdown', (e) => {
+        if (!isActive()) return;
+        const ref = chipPressTarget(e.target);
+        if (!ref) return;
+        clearTimeout(chipPress?.timer);
+        chipPress = { x: e.clientX, y: e.clientY, fired: false };
+        chipPress.timer = setTimeout(() => {
+            chipPress.fired = true;
+            suppressChipClickUntil = Date.now() + 800;
+            navigator.vibrate?.(30);
+            window.renameBoxTitle?.(ref);
+        }, 600);
+    }, true);
+    document.addEventListener('pointermove', (e) => {
+        if (chipPress && !chipPress.fired && Math.hypot(e.clientX - chipPress.x, e.clientY - chipPress.y) > 10) {
+            clearTimeout(chipPress.timer); chipPress = null;
+        }
+    }, true);
+    const endChipPress = () => { if (chipPress) clearTimeout(chipPress.timer); chipPress = null; };
+    document.addEventListener('pointerup', endChipPress, true);
+    document.addEventListener('pointercancel', endChipPress, true);
+    // 길게 누른 뒤 따라오는 click은 말풍선 열기/집계 토글로 쓰지 않는다
+    document.addEventListener('click', (e) => {
+        if (Date.now() < suppressChipClickUntil && chipPressTarget(e.target)) {
+            e.stopPropagation(); e.preventDefault();
+            suppressChipClickUntil = 0;
+        }
+    }, true);
+    document.addEventListener('contextmenu', (e) => { if (chipPressTarget(e.target)) e.preventDefault(); }, true);
+
     function onRowClick(e) {
         const chip = e.target.closest('.tag-chip');
         if (!chip || !isActive() || window.isWorkEditLocked || window.isWorkLayoutMode) return;

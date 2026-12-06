@@ -231,7 +231,7 @@ window.startTitlePress = (e, id) => {
     e.preventDefault();
     window.titleLongPressed = false;
     clearTimeout(window.titlePressTimer);
-    if (!window.isWorkLayoutMode) return;
+    // 길게 누르면 이름 변경 — 레이아웃 모드뿐 아니라 일반 작성·수정 화면에서도 된다(짧은 탭은 집계 포함/제외)
     window.titlePressTimer = setTimeout(() => {
         window.titleLongPressed = true;
         if (navigator.vibrate) navigator.vibrate(30);
@@ -261,11 +261,10 @@ window.applyGroupActiveStyle = (id) => {
     el.style.color = logExcluded ? '#dc2626' : 'var(--w-blue)';
     el.title = window.isWorkLayoutMode
         ? '길게 눌러 이름 변경'
-        : `현재 일지 집계 ${logExcluded ? '제외' : '포함'} · 탭해서 변경`;
+        : `현재 일지 집계 ${logExcluded ? '제외' : '포함'} · 탭해서 변경 · 길게 눌러 이름 변경`;
 };
 
 window.renameBoxTitle = (id) => {
-    if (!window.isWorkLayoutMode) return;
     const el = document.getElementById('boxTitle_' + id);
     if (!el) return;
     document.getElementById('titleEditTargetId').value = id;
@@ -294,12 +293,14 @@ window.saveBoxTitle = () => {
     }
 
     // 내보내기 UI 연동
-    if (window.WorkExportUI) {
-        const uiCol = window.WorkExportUI.columnsMaster.find(c => c.id === id);
+    // (내보내기 창이 열려 있지 않으면 render가 오류를 내서 이름 변경 창이 안 닫히던 문제 — 실패해도 이름 저장은 계속)
+    try {
+        const uiCol = window.WorkExportUI?.columnsMaster?.find(c => c.id === id);
         if (uiCol) uiCol.customName = newName;
-        window.WorkExportUI.render();
-    }
+        window.WorkExportUI?.render?.();
+    } catch (e) { console.warn('내보내기 화면 갱신 건너뜀:', e); }
 
+    document.getElementById('titleEditModal').style.display = 'none';
     window.updateUI?.();
 
     document.getElementById('titleEditModal').style.display = 'none';

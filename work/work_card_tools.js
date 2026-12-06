@@ -94,6 +94,32 @@
     // 다른 기기에서 설정이 들어왔을 때(work_sync.js)
     window.applyCardToolsSettings = () => { S = readSettings(); applySettings(true); };
 
+    // ─── 글꼴 (설정 > 화면 · 디자인 > 글꼴) ───
+    // 시인성 높은 웹 글꼴은 고른 것만 그때 한 번 받아온다(글꼴 미리보기를 볼 때는 넷 다).
+    const FONT_CLASSES = { system: 'wm-font-system', pretendard: 'wm-font-pretendard', noto: 'wm-font-noto', nanum: 'wm-font-nanum', plex: 'wm-font-plex' };
+    const FONT_CSS = {
+        pretendard: 'https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css',
+        noto: 'https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;700;900&display=swap',
+        nanum: 'https://fonts.googleapis.com/css2?family=Nanum+Gothic:wght@400;700;800&display=swap',
+        plex: 'https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;600;700&display=swap'
+    };
+    function ensureWebFont(name) {
+        const href = FONT_CSS[name];
+        if (!href || document.getElementById('wmFontCss-' + name)) return;
+        const link = document.createElement('link');
+        link.id = 'wmFontCss-' + name;
+        link.rel = 'stylesheet';
+        link.href = href;
+        document.head.appendChild(link);
+    }
+    // 설정의 글꼴 미리보기가 실제 글꼴로 보이게
+    document.addEventListener('click', e => {
+        if (e.target.closest?.('[data-go="look"]')) Object.keys(FONT_CSS).forEach(ensureWebFont);
+    }, true);
+    document.addEventListener('input', e => {
+        if (e.target?.id === 'ttSettingsSearch') Object.keys(FONT_CSS).forEach(ensureWebFont);
+    }, true);
+
     function applySettings(redraw) {
         document.body.classList.toggle('wm-card-dup-off', !S.duplicate);
         if (!S.duplicate) hideDupBar();
@@ -101,7 +127,8 @@
         const root = document.documentElement;
         root.classList.toggle('wm-font-large', S.fontScale === 'large');
         root.classList.toggle('wm-font-xlarge', S.fontScale === 'xlarge');
-        document.body.classList.toggle('wm-font-system', S.fontFamily === 'system');
+        Object.keys(FONT_CLASSES).forEach(k => document.body.classList.toggle(FONT_CLASSES[k], S.fontFamily === k));
+        ensureWebFont(S.fontFamily);
         document.body.classList.toggle('wm-ui-refresh', !!S.uiRefresh);
         document.body.classList.toggle('wm-big-touch', !!S.labBigTouch);
         document.body.classList.add('wm-main-gear'); // 보일지 말지는 메뉴 버튼 설정이 정한다
@@ -703,6 +730,8 @@
             return;
         }
         if (!text) { toast('클립보드가 비어 있습니다'); return; }
+        // 작업일지 칸: (인)(전)(티) 번호·받은 작업 글이면 타스크 번호·장비 등을 알아서 채운다(work_text_import.js)
+        if (el.closest('#workModal') && window.applySmartWorkPaste?.(text)) return;
         if (el.tagName === 'INPUT') text = text.replace(/\r?\n/g, ' ');
         const len = el.value.length;
         const s = Math.max(0, Math.min(len, Number.isInteger(start) ? start : len));

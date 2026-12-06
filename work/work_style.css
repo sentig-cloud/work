@@ -2266,3 +2266,29 @@ html.wm-toast-high #workNavigationToast,
 html.wm-toast-high .pi-inserted-toast { bottom: calc(env(safe-area-inset-bottom, 0px) + 180px) !important; }
 html.wm-toast-high .wm-action-toast { bottom: calc(env(safe-area-inset-bottom, 0px) + 180px); }
 html.wm-toast-high .tt-undo-toast { bottom: 220px; }
+
+/* ─── 시인성 높은 글꼴 (work_card_tools.js FONT_CLASSES · 설정 > 화면 · 디자인 > 글꼴) ─── */
+body.wm-font-pretendard, body.wm-font-pretendard button, body.wm-font-pretendard input,
+body.wm-font-pretendard textarea, body.wm-font-pretendard select, .wm-font-sample-pretendard {
+    font-family: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+}
+body.wm-font-noto, body.wm-font-noto button, body.wm-font-noto input,
+body.wm-font-noto textarea, body.wm-font-noto select, .wm-font-sample-noto {
+    font-family: "Noto Sans KR", -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+}
+body.wm-font-nanum, body.wm-font-nanum button, body.wm-font-nanum input,
+body.wm-font-nanum textarea, body.wm-font-nanum select, .wm-font-sample-nanum {
+    font-family: "Nanum Gothic", "NanumGothic", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+}
+body.wm-font-plex, body.wm-font-plex button, body.wm-font-plex input,
+body.wm-font-plex textarea, body.wm-font-plex select, .wm-font-sample-plex {
+    font-family: "IBM Plex Sans KR", -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+}
+body.wm-font-pretendard, body.wm-font-noto, body.wm-font-plex { letter-spacing: -0.01em; }
+/* 검색 화면은 윈도우95 글꼴을 강제하고 있어서, 고른 웹 글꼴이 있으면 거기도 따른다 */
+body.wm-font-pretendard #searchLayer, body.wm-font-pretendard #searchLayer button, body.wm-font-pretendard #searchLayer input, body.wm-font-pretendard #searchLayer select { font-family: "Pretendard Variable", Pretendard, sans-serif !important; }
+body.wm-font-noto #searchLayer, body.wm-font-noto #searchLayer button, body.wm-font-noto #searchLayer input, body.wm-font-noto #searchLayer select { font-family: "Noto Sans KR", sans-serif !important; }
+body.wm-font-nanum #searchLayer, body.wm-font-nanum #searchLayer button, body.wm-font-nanum #searchLayer input, body.wm-font-nanum #searchLayer select { font-family: "Nanum Gothic", sans-serif !important; }
+body.wm-font-plex #searchLayer, body.wm-font-plex #searchLayer button, body.wm-font-plex #searchLayer input, body.wm-font-plex #searchLayer select { font-family: "IBM Plex Sans KR", sans-serif !important; }
+.card-free-tray .card-layout-readable { flex:0 0 auto; width:56px; min-width:56px; height:26px; padding:1px 2px; font-size:.65rem; color:#1d4ed8; margin-left:auto; }
+.card-free-tray .card-layout-readable + .card-layout-reset { margin-left:0; }
