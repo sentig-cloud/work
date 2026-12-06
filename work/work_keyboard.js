@@ -31,7 +31,8 @@
             e.stopPropagation();
             if (window.closeTagCompactPanel?.(true)) return; // 말풍선만 닫기(취소)
             if (window.isWorkLayoutMode) { window.setWorkLayoutMode?.(false); return; }
-            window.closeWorkModal?.();
+            // 바뀐 내용이 있으면 닫기 전에 묻는다(work_draft_guard.js)
+            (window.requestCloseWorkModal || window.closeWorkModal)?.();
             return;
         }
 

@@ -1537,6 +1537,8 @@
             ['tagRestoreModal', () => window.closeTagRestoreModal?.()],
             ['tagEditModal', () => window.closeTagEditModal?.()],
             ['mapAppModal', () => window.closeMapAppModal?.()],
+            // 작업일지: 말풍선/레이아웃 모드부터 닫고, 바뀐 내용이 있으면 묻는다(취소하면 그대로 남음)
+            ['workModal', () => (window.requestCloseWorkModal ? window.requestCloseWorkModal() : window.closeWorkModal?.())],
             ['commuteModal', () => window.closeCommuteModal?.()],
             ['editModal', () => window.closeEditModal?.()],
             ['searchLayer', () => window.closeSearch?.()],

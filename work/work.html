@@ -7,7 +7,7 @@
     <title>Work Master Local Pro</title>
 
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
-<link rel="stylesheet" href="work_style.css?v=20261118-12">
+<link rel="stylesheet" href="work_style.css?v=20261206-2">
 </head>
 <body>
 
@@ -256,7 +256,7 @@
             <div class="modal-footer" style="padding:4px; background:var(--w-gray); display:flex; gap:4px;">
                 <button type="button" id="workEditSaveBtn" class="w95-btn" style="display:none; flex:1; height:32px; font-weight:bold; color:#7c3aed;" onclick="window.unlockWorkEdit()">수정</button>
                 <button type="button" id="workSaveBtn" class="w95-btn" style="flex:1; height:32px; font-weight:bold; color:var(--w-blue);" onclick="window.saveWorkLog()">저장</button>
-                <button type="button" class="w95-btn" style="flex:1; height:32px; font-weight:bold; color:red;" onclick="window.closeWorkModal()">취소</button>
+                <button type="button" class="w95-btn" style="flex:1; height:32px; font-weight:bold; color:red;" onclick="(window.requestCloseWorkModal || window.closeWorkModal)()">취소</button>
             </div>
         </div>
     </div>
@@ -499,17 +499,19 @@
 <script src="work_modal.js?v=20261123-3"></script>
 <script src="work_logic.js?v=20261123-1"></script>
 <script src="work_timetable.js?v=20260918-1"></script>
-<script src="work_timetable_ui.js?v=20261124-1"></script>
+<script src="work_timetable_ui.js?v=20261206-1"></script>
 <script src="work_photo_insert.js?v=20261031-1"></script>
 <script src="https://dapi.kakao.com/v2/maps/sdk.js?appkey=95e50bf045aa4dda112398b1ca38d9c0&autoload=false"></script>
 <script src="work_georoute.js?v=20261101-1"></script>
-<script src="work_enhancements.js?v=20261116-1"></script>
+<script src="work_enhancements.js?v=20261206-1"></script>
 <script src="work_tag_compact.js?v=20261123-3"></script>
 <script src="work_card_tools.js?v=20261123-2"></script>
 <script src="work_text_import.js?v=20261123-2"></script>
 <script src="work_recovery.js?v=20261118-11"></script>
 <script src="work_backup.js?v=20261124-2"></script>
-<script src="work_keyboard.js?v=20261101-2"></script>
+<script src="work_keyboard.js?v=20261206-1"></script>
+<script src="work_draft_guard.js?v=20261206-1"></script>
+<script src="work_toast_pos.js?v=20261206-1"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
 <script src="work_export_html.js?v=20261124-1"></script>

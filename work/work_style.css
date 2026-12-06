@@ -2238,3 +2238,31 @@ body.wm-ui-refresh .m-stat { font-size: .72rem; letter-spacing: -0.02em; word-br
 .bkv-footer { padding: 6px; background: var(--w-gray); margin-top: 0; gap: 4px; }
 .bkv-footer .w95-btn { flex: 1; height: 38px; font-weight: bold; }
 .bkv-footer .bkv-go { color: var(--w-blue); }
+
+/* ─── 버튼 달린 토스트 (work_draft_guard.js: 카드 삭제 되돌리기 · 임시저장 불러오기) ─── */
+.wm-action-toast {
+    display: none; position: fixed; left: 8px; right: 8px; bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+    margin: 0 auto; max-width: 520px; box-sizing: border-box; z-index: 10001;
+    align-items: center; justify-content: space-between; gap: 10px; padding: 6px 6px 6px 12px;
+    background: #000080; color: #fff; border: 2px solid #fff; box-shadow: 2px 2px 0 #000;
+    font-weight: 900; font-size: .82rem;
+}
+.wm-action-toast-text { min-width: 0; overflow-wrap: anywhere; line-height: 1.3; }
+.wm-action-toast-btn { flex-shrink: 0; height: 30px; padding: 0 10px; font-weight: 900; color: #000080; }
+
+/* ─── 알림 문구(토스트) 위치 설정 (work_toast_pos.js: 설정 > 화면 · 디자인 > 알림 문구 위치) ─── */
+/* 위 */
+html.wm-toast-top #workNavigationToast,
+html.wm-toast-top .pi-inserted-toast { top: calc(env(safe-area-inset-top, 0px) + 64px) !important; bottom: auto !important; }
+html.wm-toast-top .wm-action-toast { top: calc(env(safe-area-inset-top, 0px) + 64px); bottom: auto; }
+html.wm-toast-top .tt-undo-toast { top: 96px; bottom: auto; }
+/* 가운데 */
+html.wm-toast-middle #workNavigationToast,
+html.wm-toast-middle .pi-inserted-toast { top: 45% !important; bottom: auto !important; transform: translate(-50%, -50%) !important; }
+html.wm-toast-middle .wm-action-toast { top: 45%; bottom: auto; transform: translateY(-50%); }
+html.wm-toast-middle .tt-undo-toast { top: 45%; bottom: auto; transform: translate(-50%, -50%); }
+/* 아래(높게): 제스처 바·하단 입력줄보다 충분히 위 */
+html.wm-toast-high #workNavigationToast,
+html.wm-toast-high .pi-inserted-toast { bottom: calc(env(safe-area-inset-bottom, 0px) + 180px) !important; }
+html.wm-toast-high .wm-action-toast { bottom: calc(env(safe-area-inset-bottom, 0px) + 180px); }
+html.wm-toast-high .tt-undo-toast { bottom: 220px; }

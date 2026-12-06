@@ -248,7 +248,7 @@
                         <button type="button" class="ws-menu-item" data-go="card"><i class="fa-solid fa-id-card"></i><span><b>작업 카드</b><small>카드 레이아웃 · 복제 · 같은 타스크 묶기</small></span><em>›</em></button>
                         <button type="button" class="ws-menu-item" data-go="input"><i class="fa-solid fa-tags"></i><span><b>작업일지 입력</b><small>선택태그 상자 방식 · 스와이프 · 붙여넣기 · 글 넣기</small></span><em>›</em></button>
                         <button type="button" class="ws-menu-item" data-go="menu"><i class="fa-solid fa-grip"></i><span><b>메뉴 버튼</b><small>윗줄 버튼 고르기 · 순서 · 꾸미기(크기·모양·이름·색)</small></span><em>›</em></button>
-                        <button type="button" class="ws-menu-item" data-go="look"><i class="fa-solid fa-palette"></i><span><b>화면 · 디자인</b><small>디자인 개선 · 글자 크기 · 글꼴</small></span><em>›</em></button>
+                        <button type="button" class="ws-menu-item" data-go="look"><i class="fa-solid fa-palette"></i><span><b>화면 · 디자인</b><small>디자인 개선 · 글자 크기 · 글꼴 · 알림 위치</small></span><em>›</em></button>
                         <button type="button" class="ws-menu-item" data-go="timetable"><i class="fa-solid fa-table-cells"></i><span><b>주간 시간표</b><small>표시 항목 · 기본 화면 · 크기 · 격자</small></span><em>›</em></button>
                         <button type="button" class="ws-menu-item" data-go="map"><i class="fa-solid fa-route"></i><span><b>지도 · 동선</b><small>기본 지도 앱 · 동선 관리</small></span><em>›</em></button>
                         <button type="button" class="ws-menu-item" data-go="auto"><i class="fa-solid fa-camera"></i><span><b>자동 인식</b><small>출퇴근 사진 OCR</small></span><em>›</em></button>
@@ -405,6 +405,17 @@
                                 <label><input type="radio" name="ttFontFamily" id="ttOptFontClassic" value="classic"><span>윈도우95</span></label>
                                 <label><input type="radio" name="ttFontFamily" id="ttOptFontSystem" value="system"><span>읽기 쉬운 고딕</span></label>
                             </div>
+                        </div>
+                        <div class="tt-settings-section">
+                            <div class="tt-settings-label">알림 문구 위치 (토스트)</div>
+                            <div class="ws-seg">
+                                <label><input type="radio" name="wmToastPos" value="top"><span>위</span></label>
+                                <label><input type="radio" name="wmToastPos" value="middle"><span>가운데</span></label>
+                                <label><input type="radio" name="wmToastPos" value="high"><span>아래(높게)</span></label>
+                                <label><input type="radio" name="wmToastPos" value="bottom"><span>아래</span></label>
+                            </div>
+                            <button type="button" class="w95-btn" id="wmToastPosPreview" style="margin-top:6px;">미리 보기</button>
+                            <div class="ws-desc">되돌리기·저장 완료 같은 짧은 알림이 휴대폰 아래 제스처 영역과 겹치면 위치를 바꾸세요. 이 기기에만 저장됩니다.</div>
                         </div>
                     </div>
 
